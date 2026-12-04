@@ -66,7 +66,7 @@ output "acm_certificate_arn" {
 # -----------------------------------------------------------------------------
 
 output "kms_key_arns" {
-  description = "KMS key ARNs keyed by purpose: rds, efs, secrets."
+  description = "KMS key ARNs keyed by purpose: rds, efs, secrets, ebs."
   value       = { for k, key in aws_kms_key.this : k => key.arn }
 }
 
