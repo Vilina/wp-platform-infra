@@ -1,5 +1,5 @@
 # -----------------------------------------------------------------------------
-# Customer managed KMS keys for RDS, EFS and Secrets Manager
+# Customer managed KMS keys for RDS, EFS, Secrets Manager and EBS
 #
 # Every key gets the same policy shape:
 #   1. The account (IAM) administers the key, so access is managed with IAM policies.
@@ -20,6 +20,10 @@ locals {
     secrets = {
       description = "Secrets Manager secrets (database credentials, WordPress salts)"
       service     = "secretsmanager"
+    }
+    ebs = {
+      description = "EBS volumes (disks) of the WordPress EC2 instances"
+      service     = "ec2"
     }
   }
 }

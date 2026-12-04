@@ -18,6 +18,7 @@ locals {
     "kms/rds/arn"         = { type = "String", value = aws_kms_key.this["rds"].arn }
     "kms/efs/arn"         = { type = "String", value = aws_kms_key.this["efs"].arn }
     "kms/secrets/arn"     = { type = "String", value = aws_kms_key.this["secrets"].arn }
+    "kms/ebs/arn"         = { type = "String", value = aws_kms_key.this["ebs"].arn }
   }
 }
 

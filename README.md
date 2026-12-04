@@ -13,7 +13,7 @@ Each environment (`dev`, `prod`) is a separate deployment of the same code with 
 | Gateways | Internet Gateway; NAT Gateway(s) with Elastic IPs | `dev-wp-igw`, `dev-wp-nat-eu-central-1a` |
 | Routing | Public route table (to IGW); one private route table per AZ (to NAT) | `dev-wp-public-rt`, `dev-wp-private-rt-eu-central-1a` |
 | DNS / TLS | ACM certificate for the environment's domain, validated in the shared hosted zone | `dev-wp-cert` |
-| KMS | Customer managed keys for RDS, EFS and Secrets Manager, with rotation | `alias/dev-wp-rds`, `alias/dev-wp-efs`, `alias/dev-wp-secrets` |
+| KMS | Customer managed keys for RDS, EFS, Secrets Manager and EBS, with rotation | `alias/dev-wp-rds`, `alias/dev-wp-efs`, `alias/dev-wp-secrets`, `alias/dev-wp-ebs` |
 | Exports | SSM parameters under `/platform/<env>/...` | `/platform/dev/vpc/id` |
 
 Every resource also carries `Environment`, `Project`, `ManagedBy` and `Repository` tags through the provider's `default_tags`.
@@ -65,10 +65,10 @@ Set `hosted_zone_name` and `domain_name` in `config/<env>.tfvars`.
 
 ## KMS key policies
 
-All three keys share one policy shape:
+All four keys share one policy shape:
 
 1. **Account administration:** the account root principal has `kms:*`, so access is managed through IAM policies (standard AWS default).
-2. **Service-only use:** principals in this account may encrypt, decrypt and create grants only when the request comes through the key's own service (`kms:ViaService` = `rds.<region>.amazonaws.com`, `elasticfilesystem...` or `secretsmanager...`). The RDS key can't be used directly or by EFS, for example.
+2. **Service-only use:** principals in this account may encrypt, decrypt and create grants only when the request comes through the key's own service (`kms:ViaService` = `rds.<region>.amazonaws.com`, `elasticfilesystem...`, `secretsmanager...` or `ec2...` for EBS). The RDS key can't be used directly or by EFS, for example.
 
 Automatic yearly key rotation is enabled.
 
@@ -89,6 +89,7 @@ Identifiers are published both as Terraform outputs and as SSM parameters:
 | `/platform/<env>/kms/rds/arn` | String | RDS key ARN |
 | `/platform/<env>/kms/efs/arn` | String | EFS key ARN |
 | `/platform/<env>/kms/secrets/arn` | String | Secrets Manager key ARN |
+| `/platform/<env>/kms/ebs/arn` | String | EBS key ARN (EC2 instance disks) |
 
 Reading them in the application repo:
 
