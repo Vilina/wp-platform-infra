@@ -114,6 +114,35 @@ State lives in the bucket created by [`bootstrap/`](bootstrap/README.md). Both e
 
 Locking uses an S3 lock file (`use_lockfile = true`, Terraform 1.10+), so no DynamoDB table is needed. The GitHub Actions roles from bootstrap can only reach their own environment's `platform/<env>/` folder.
 
+## Configuration
+
+Everything environment-specific is set in files, not in the code. Change the file, then plan and apply.
+
+| Where | What it sets |
+| --- | --- |
+| `config/<env>.tfvars` | Per-environment values (table below) |
+| `config/<env>.backend` | State bucket, state key, region and state KMS key (from bootstrap's outputs) |
+| `bootstrap/terraform.tfvars` (git-ignored) | Account-level setup: GitHub repositories, CI role permissions, server roles. See [bootstrap configuration](bootstrap/README.md#configuration) |
+| GitHub repository and environment variables | Role ARNs, region and Terraform version for the workflows. See [Deployment lifecycle](#deployment-lifecycle), step 2 |
+
+Variables in `config/<env>.tfvars` (defined in `variables.tf`):
+
+| Variable | dev | prod | What it sets |
+| --- | --- | --- | --- |
+| `environment` | `dev` | `prod` | Prefix of every resource name (`dev-wp-vpc`) and the `Environment` tag |
+| `aws_region` | `eu-central-1` | `eu-central-1` | Region of all resources |
+| `project_name` | `wp` (default) | `wp` (default) | Second part of resource names |
+| `tags` | `{}` (default) | `{}` (default) | Extra tags on every resource |
+| `vpc_cidr` | `10.10.0.0/16` | `10.20.0.0/16` | VPC address range; must not overlap between environments |
+| `az_count` | `2` | `2` | Number of Availability Zones |
+| `subnet_newbits` | `8` (/24 subnets) | `4` (/20 subnets) | Subnet size |
+| `single_nat_gateway` | `true` | `false` | One NAT gateway in total, or one per AZ |
+| `hosted_zone_name` | `vilina.c-loud.am` | `vilina.c-loud.am` | Existing Route 53 zone to look up |
+| `domain_name` | `dev.vilina.c-loud.am` | `vilina.c-loud.am` | Site address: certificate name, exported for wp-app's DNS record |
+| `subject_alternative_names` | `[]` (default) | `[]` (default) | Extra names on the certificate |
+| `kms_deletion_window_in_days` | `7` | `30` | Waiting days before a deleted KMS key is gone |
+| `ssm_parameter_prefix` | `/platform` (default) | `/platform` (default) | Root path of the SSM exports |
+
 ## Deployment lifecycle
 
 Four layers, deployed in this order. Each later layer reads what the earlier one created.
@@ -127,14 +156,14 @@ Four layers, deployed in this order. Each later layer reads what the earlier one
 
 ### First deploy (empty account)
 
-Prerequisite: the Route 53 hosted zone `vilina.c-loud.am` already exists. Terraform only looks it up.
+Prerequisite: a Route 53 public hosted zone already exists in the account. Its name is set in `hosted_zone_name` and each environment's site address in `domain_name`, both in wp-platform-infra `config/<env>.tfvars` (currently `vilina.c-loud.am`, with `dev.vilina.c-loud.am` for dev). Terraform only looks the zone up; it never creates or deletes it.
 
 1. **Bootstrap, from the laptop.** It creates the state bucket and its KMS key, the GitHub OIDC provider, the 8 CI roles and the 2 server roles. CI can't create these itself, because the roles are what CI signs in with.
    ```bash
    cd wp-platform-infra/bootstrap && terraform init && terraform apply
    ```
    Its state stays on the laptop (`bootstrap/terraform.tfstate`, git-ignored); keep a copy.
-2. **GitHub setup, in both repos** (values from `terraform output` in `bootstrap/`):
+2. **GitHub setup, in both repos** (values from `terraform output` in `bootstrap/`; which repositories may sign in is set in bootstrap's `github_repository` and `additional_repositories`):
    - Environments `dev` and `prod`, each limited to the `main` branch; add yourself as required reviewer on `prod`.
    - Repository variables `AWS_DEV_PLAN_ROLE_ARN`, `AWS_PROD_PLAN_ROLE_ARN`, `AWS_REGION`, `TF_VERSION`.
    - Environment variable `AWS_APPLY_ROLE_ARN` in `dev` and in `prod`.
