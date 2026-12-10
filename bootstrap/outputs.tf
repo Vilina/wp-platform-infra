@@ -27,3 +27,8 @@ output "ci_role_arns" {
   description = "GitHub Actions role ARNs, keyed <env>-plan / <env>-apply (this repo) and <repo>-<env>-plan / -apply (additional repositories)."
   value       = { for k, r in aws_iam_role.ci : k => r.arn }
 }
+
+output "instance_profile_names" {
+  description = "Instance profiles for the WordPress servers, keyed by environment."
+  value       = { for env, profile in aws_iam_instance_profile.instance : env => profile.name }
+}

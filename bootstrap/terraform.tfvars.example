@@ -22,6 +22,12 @@ github_default_branch = "main"
 #   }
 # }
 
+# IAM role + instance profile <name_prefix>-ec2 for the WordPress servers (instance-roles.tf).
+# instance_roles = {
+#   dev  = { name_prefix = "dev-wp" }
+#   prod = { name_prefix = "prod-wp" }
+# }
+
 # Set to false if the account already has a token.actions.githubusercontent.com provider.
 create_oidc_provider = true
 

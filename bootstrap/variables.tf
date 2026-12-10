@@ -132,3 +132,20 @@ variable "state_key_prefix" {
   type        = string
   default     = "platform"
 }
+
+variable "instance_roles" {
+  description = <<-EOT
+    Environments that get an IAM role + instance profile <name_prefix>-ec2 for the
+    WordPress servers, keyed by environment. name_prefix is wp-app's resource name
+    prefix, e.g. dev-wp.
+  EOT
+  type = map(object({
+    name_prefix = string
+  }))
+  default = {}
+
+  validation {
+    condition     = alltrue([for env in keys(var.instance_roles) : contains(var.environments, env)])
+    error_message = "Every key in instance_roles must be listed in environments."
+  }
+}

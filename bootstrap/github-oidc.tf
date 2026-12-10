@@ -419,11 +419,43 @@ data "aws_iam_policy_document" "tag_scoped_apply" {
 
   # Without this the role could create a role tagged for its environment,
   # give it admin and switch to it. Also blocks assuming other roles.
+  # PassRole is handled below: only the environment's server role.
   statement {
     sid         = "DenyIamChanges"
     effect      = "Deny"
-    not_actions = ["iam:Get*", "iam:List*"]
+    not_actions = ["iam:Get*", "iam:List*", "iam:PassRole"]
     resources   = ["arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:*"]
+  }
+
+  # Launching servers with an instance profile passes its role to EC2.
+  # Only this environment's server role (instance-roles.tf), only to EC2.
+  dynamic "statement" {
+    for_each = contains(keys(var.instance_roles), each.key) ? [aws_iam_role.instance[each.key].arn] : []
+
+    content {
+      sid       = "AllowPassServerRole"
+      actions   = ["iam:PassRole"]
+      resources = [statement.value]
+
+      condition {
+        test     = "StringEquals"
+        variable = "iam:PassedToService"
+        values   = ["ec2.amazonaws.com"]
+      }
+    }
+  }
+
+  # The tag allows above would also cover passing other Environment-tagged
+  # roles (e.g. the CI roles); this keeps PassRole to the server role only.
+  statement {
+    sid     = "DenyPassingOtherRoles"
+    effect  = "Deny"
+    actions = ["iam:PassRole"]
+    not_resources = (
+      contains(keys(var.instance_roles), each.key)
+      ? [aws_iam_role.instance[each.key].arn]
+      : ["arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:role/none"]
+    )
   }
 }
 

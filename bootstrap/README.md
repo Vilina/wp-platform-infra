@@ -31,9 +31,13 @@ Environments listed in `tag_scoped_apply_environments` (dev) get a custom policy
 
 - allows changes only to resources created with, or carrying, the tag `Environment=<env>` (set by the platform's `default_tags`)
 - allows untaggable things by name: KMS aliases `alias/<name_prefix>-*`, SSM parameters under `<ssm_path>/`, Route 53 records matching `dns_names`
-- denies anything on resources tagged for another environment, changing or removing the `Environment` tag, and all IAM changes (so the role can't create a more powerful role for itself)
+- denies anything on resources tagged for another environment, changing or removing the `Environment` tag, and all IAM changes (so the role can't create a more powerful role for itself); `iam:PassRole` is allowed only for the environment's server role, only to EC2
 
 A new taggable resource type needs no policy change. A new untaggable one shows up as `AccessDenied` in the dev apply job and needs a name-based rule in `github-oidc.tf`.
+
+## Server roles
+
+`instance-roles.tf` creates an IAM role and instance profile `<name_prefix>-ec2` for the WordPress servers of each environment in `instance_roles` (e.g. `dev-wp-ec2`). They are here because the dev apply role may not create IAM roles; wp-app attaches the profile by name. The role may read secrets named `<name_prefix>-*` and use SSM Session Manager (`AmazonSSMManagedInstanceCore`).
 
 If the account already has a `token.actions.githubusercontent.com` OIDC provider, set `create_oidc_provider = false`.
 
