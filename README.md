@@ -114,6 +114,50 @@ State lives in the bucket created by [`bootstrap/`](bootstrap/README.md). Both e
 
 Locking uses an S3 lock file (`use_lockfile = true`, Terraform 1.10+), so no DynamoDB table is needed. The GitHub Actions roles from bootstrap can only reach their own environment's `platform/<env>/` folder.
 
+## Deployment lifecycle
+
+Four layers, deployed in this order. Each later layer reads what the earlier one created.
+
+| Layer | Where | How it's deployed | How often |
+| --- | --- | --- | --- |
+| 1. Bootstrap | [`bootstrap/`](bootstrap/README.md) | **From your laptop** with an admin IAM user (`terraform apply`) | Once, then again only when CI or server roles change |
+| 2. Platform | this repo | GitHub Actions | Every merge to `main` |
+| 3. Golden AMI | `wp-app/packer/` | **From your laptop** with Packer | When the image changes (OS, PHP, WordPress version) |
+| 4. Application | [wp-app](https://github.com/Vilina/wp-app) | GitHub Actions | Every merge to `main` |
+
+### First deploy (empty account)
+
+Prerequisite: the Route 53 hosted zone `vilina.c-loud.am` already exists. Terraform only looks it up.
+
+1. **Bootstrap, from the laptop.** It creates the state bucket and its KMS key, the GitHub OIDC provider, the 8 CI roles and the 2 server roles. CI can't create these itself, because the roles are what CI signs in with.
+   ```bash
+   cd wp-platform-infra/bootstrap && terraform init && terraform apply
+   ```
+   Its state stays on the laptop (`bootstrap/terraform.tfstate`, git-ignored); keep a copy.
+2. **GitHub setup, in both repos** (values from `terraform output` in `bootstrap/`):
+   - Environments `dev` and `prod`, each limited to the `main` branch; add yourself as required reviewer on `prod`.
+   - Repository variables `AWS_DEV_PLAN_ROLE_ARN`, `AWS_PROD_PLAN_ROLE_ARN`, `AWS_REGION`, `TF_VERSION`.
+   - Environment variable `AWS_APPLY_ROLE_ARN` in `dev` and in `prod`.
+3. **Platform:** merge to `main` in wp-platform-infra (or run **Terraform Apply**). Dev applies, then prod after your approval. It creates the network, certificate, KMS keys and the SSM exports under `/platform/<env>/`.
+4. **Golden AMI, from the laptop**, once the platform exists:
+   ```bash
+   cd wp-app/packer && packer init . && packer build .
+   ```
+5. **Application:** merge to `main` in wp-app (or run **Terraform Apply**). Dev applies, then prod after approval. The first server installs WordPress.
+
+### Changing things later
+
+- Infrastructure changes: pull request → **Terraform Verify** (fmt, validate, Trivy, plans) → merge → **Terraform Apply**.
+- A change in `bootstrap/` (CI roles, server roles): **apply it from the laptop first**, then merge. The workflows ignore `bootstrap/`.
+- New image: build with Packer, then apply wp-app; the Auto Scaling group replaces the servers (instance refresh).
+
+### Destroy and rebuild
+
+- **Destroy:** run **Terraform Destroy** (pick the environment, retype its name) in **wp-app first, then wp-platform-infra**. The platform can't be removed while the application still uses its network and keys.
+- Bootstrap and the AMI stay; they cost almost nothing.
+- **Rebuild:** run **Terraform Apply** in wp-platform-infra, then in wp-app. No laptop steps needed.
+- Deleting bootstrap is the very last step, only when nothing is left: see [`bootstrap/`](bootstrap/README.md).
+
 ## Running locally
 
 Requires Terraform 1.10+ and AWS credentials with admin access to the account.
@@ -142,7 +186,7 @@ To use a named AWS CLI profile, prefix the commands with `AWS_PROFILE=<profile>`
 
 ## CI/CD
 
-GitHub Actions authenticates to AWS through OIDC using the roles created in [`bootstrap/`](bootstrap/README.md), so no AWS keys are stored in GitHub. See the bootstrap README for the GitHub environments and secrets to configure.
+GitHub Actions authenticates to AWS through OIDC using the roles created in [`bootstrap/`](bootstrap/README.md), so no AWS keys are stored in GitHub. See [Deployment lifecycle](#deployment-lifecycle) for the GitHub environments and variables to configure.
 
 ## Cost notes
 

@@ -78,19 +78,11 @@ terraform apply
 terraform output
 ```
 
-Then, in GitHub (**Settings → Environments**):
-
-1. Create the environments `dev` and `prod`. Add required reviewers to `prod`.
-2. In each environment, add secrets `AWS_PLAN_ROLE_ARN` and `AWS_APPLY_ROLE_ARN` from the `ci_role_arns` output.
-3. Set repository secret `TF_STATE_BUCKET` to the `bucket_name` output.
-
-Upload each environment's tfvars:
-
-```bash
-aws s3 cp dev.tfvars "s3://$(terraform output -raw bucket_name)/dev/terraform.tfvars"
-```
+Then configure GitHub in both repositories (environments, repository and environment variables) as described in [Deployment lifecycle](../README.md#deployment-lifecycle), step 2.
 
 Workflows must request `id-token: write`. Apply jobs must declare `environment: dev` or `environment: prod`, because the apply roles only trust that `sub` claim.
+
+Apply this folder again from the laptop whenever its roles change; the workflows ignore `bootstrap/`.
 
 ## Bootstrap state
 
