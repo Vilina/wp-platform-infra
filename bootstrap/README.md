@@ -37,7 +37,7 @@ A new taggable resource type needs no policy change. A new untaggable one shows 
 
 ## Server roles
 
-`instance-roles.tf` creates an IAM role and instance profile `<name_prefix>-ec2` for the WordPress servers of each environment in `instance_roles` (e.g. `dev-wp-ec2`). They are here because the dev apply role may not create IAM roles; wp-app attaches the profile by name. The role may read secrets named `<name_prefix>-*` and use SSM Session Manager (`AmazonSSMManagedInstanceCore`).
+`instance-roles.tf` creates an IAM role and instance profile `<name_prefix>-ec2` for the WordPress servers of each environment in `instance_roles` (e.g. `dev-wp-ec2`). They are here because the dev apply role may not create IAM roles; wp-app attaches the profile by name. The role may read secrets named `<name_prefix>-*`, decrypt them with its environment's KMS keys (only through Secrets Manager), mount and write its environment's EFS (`ClientMount`, `ClientWrite`), and use SSM Session Manager (`AmazonSSMManagedInstanceCore`). Keys and file systems are matched by their `Environment` tag, because they are created after bootstrap.
 
 If the account already has a `token.actions.githubusercontent.com` OIDC provider, set `create_oidc_provider = false`.
 

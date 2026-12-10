@@ -6,9 +6,14 @@
 # (<name_prefix>-ec2) to its launch template.
 #
 # The servers may:
-#   - read secrets named <name_prefix>-* (database credentials); the platform's
-#     secrets key already allows decrypting through Secrets Manager
+#   - read secrets named <name_prefix>-* (database credentials, WordPress keys)
+#   - decrypt them with their environment's KMS keys, only through Secrets Manager
+#   - mount and write their environment's EFS (wp-app mounts with the iam option,
+#     so the file system checks this role)
 #   - be reached with SSM Session Manager (no SSH keys or open ports)
+#
+# The keys and the file system are created after bootstrap, so they are matched
+# by their Environment tag instead of by ARN.
 # -----------------------------------------------------------------------------
 
 data "aws_iam_policy_document" "instance_trust" {
@@ -41,6 +46,36 @@ data "aws_iam_policy_document" "instance" {
     sid       = "ReadEnvironmentSecrets"
     actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
     resources = ["arn:${data.aws_partition.current.partition}:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:${each.value.name_prefix}-*"]
+  }
+
+  statement {
+    sid       = "DecryptEnvironmentSecrets"
+    actions   = ["kms:Decrypt"]
+    resources = ["arn:${data.aws_partition.current.partition}:kms:${var.aws_region}:${data.aws_caller_identity.current.account_id}:key/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Environment"
+      values   = [each.key]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["secretsmanager.${var.aws_region}.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid       = "MountEnvironmentEfs"
+    actions   = ["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite"]
+    resources = ["arn:${data.aws_partition.current.partition}:elasticfilesystem:${var.aws_region}:${data.aws_caller_identity.current.account_id}:file-system/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Environment"
+      values   = [each.key]
+    }
   }
 }
 
