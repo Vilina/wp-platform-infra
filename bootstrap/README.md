@@ -68,6 +68,31 @@ s3://<bucket>/
 
 CI roles are scoped to their environment's prefix, so dev and prod files must live under `dev/` and `prod/`.
 
+## Configuration
+
+Set in `bootstrap/terraform.tfvars` (git-ignored; `terraform.tfvars.example` shows the format). Apply from the laptop after any change.
+
+| Variable | Default | Current value | What it sets |
+| --- | --- | --- | --- |
+| `aws_region` | `eu-central-1` | `eu-central-1` | Region of the state bucket |
+| `project_name` | `wp-platform` | `aca-wp-platform` | Prefix of the bucket name and the CI role names |
+| `bucket_name` | `null` | `null` | Explicit bucket name; null means `<project_name>-tfstate-<account_id>-<region>` |
+| `noncurrent_version_retention_days` | `90` | `90` | Days old state versions are kept |
+| `state_kms_deletion_window_in_days` | `30` | `30` | Waiting days before a deleted state key is gone |
+| `tags` | `{}` | `Owner = platform-team` | Extra tags |
+| `environments` | `["dev", "prod"]` | same | Environments that get CI roles and a state folder |
+| `github_repository` | `Vilina/wp-platform-infra` | same | Repository (`<owner>/<repo>`) whose workflows may use the platform CI roles |
+| `github_oidc_subject_prefix` | `null` | `repo:Vilina@6444773/wp-platform-infra@1391292037` | Exact start of GitHub's OIDC `sub` claim; needed for repos with immutable subjects |
+| `additional_repositories` | `{}` | `app` = `Vilina/wp-app`, state folder `app` | Other repositories that get their own set of CI roles |
+| `github_default_branch` | `main` | `main` | Branch whose pushes may use the plan roles |
+| `create_oidc_provider` | `true` | `true` | Create the GitHub OIDC provider (false if the account has one) |
+| `apply_role_policy_arns` | dev ReadOnly, prod Admin | same | Managed policies on each apply role |
+| `tag_scoped_apply_environments` | `{}` | `dev`: `dev-wp`, `/platform/dev`, `dev.vilina.c-loud.am` | Environments whose apply roles may only touch resources tagged with their name, plus the names AWS can't tag |
+| `state_key_prefix` | `platform` | `platform` | Folder of the platform states in the bucket |
+| `instance_roles` | `{}` | `dev-wp`, `prod-wp` | Environments that get a server role `<name_prefix>-ec2` |
+
+`tag_scoped_apply_environments.dns_names` must match the platform's `domain_name`, and `instance_roles` must match wp-app's resource prefix (`<environment>-<project_name>`).
+
 ## Usage
 
 ```bash
